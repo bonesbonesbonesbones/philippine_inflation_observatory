@@ -8,7 +8,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import pandas as pd
 from src import updates
-from src.analysis import movement_insights
+from src.analysis import movement_insights, percentage_error_summary
 
 metadata={'title':'Year-on-Year Changes of the Consumer Price Index (2018=100)', 'variables':[
     {'code':'Geolocation','values':['0'],'valueTexts':['PHILIPPINES']},
@@ -65,4 +65,8 @@ text=movement_insights(frame,idx,'m3')
 assert 'same direction in 1 months' in text and 'opposite directions in 1' in text
 assert 'unchanged in 1' in text
 assert 'no complete' in movement_insights(frame,idx[:1],'m3')
+example=pd.DataFrame({'model':['Example']*3,'actual':[0,5,-5],'estimate':[4,4,-4]})
+relative=percentage_error_summary(example).iloc[0]
+assert abs(relative.MAPE-20)<1e-10 and relative.Scored_months==2
+assert pd.isna(percentage_error_summary(example.iloc[:1]).iloc[0].MAPE)
 print('PASS: official series definition, duplicates, Philippine policy dates, unknown decisions, download rollback and data-derived insights.')

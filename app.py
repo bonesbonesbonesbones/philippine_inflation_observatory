@@ -17,9 +17,9 @@ import plotly.express as px
 # An existing Streamlit session may still hold the pre-insights module after an update.
 import importlib
 import src.analysis as analysis_module
-if not hasattr(analysis_module, 'movement_insights'):
+if not all(hasattr(analysis_module,name) for name in ['movement_insights','percentage_error_summary']):
     importlib.reload(analysis_module)
-from src.analysis import LABELS, UNITS, history_narrative, relationship_pairs, presentation_table, movement_insights
+from src.analysis import LABELS, UNITS, history_narrative, relationship_pairs, presentation_table, movement_insights, percentage_error_summary
 from src.filters import historical_filters
 from src.experiment import EXPERIMENT, FILES, load_experiment
 from src.ui import apply_theme, page_header, PAGES, ICONS
@@ -241,24 +241,31 @@ elif page=='Model performance':
     phase=st.segmented_control('Evaluation period',['validation','test'],default='test',
         format_func=lambda value:'Earlier comparison' if value=='validation' else 'Later check') or 'test'
     h=st.select_slider('How far ahead was the prediction?',[1,2,3],value=1,format_func=lambda x:f'{x} month'+('s' if x>1 else ''))
-    subset=metrics[(metrics.phase==phase)&(metrics.horizon==h)].sort_values('MAE',ascending=False)
+    selected_predictions=backtest[(backtest.phase==phase)&(backtest.horizon==h)]
+    relative_scores=percentage_error_summary(selected_predictions)
+    subset=metrics[(metrics.phase==phase)&(metrics.horizon==h)].merge(relative_scores,on='model').sort_values('MAPE',ascending=False)
     score=subset.loc[subset.model==meta['selected_model']].iloc[0]
     baseline=subset.loc[subset.model=='Naive'].iloc[0]
-    improvement=100*(baseline.MAE-score.MAE)/baseline.MAE if baseline.MAE else None
+    improvement=100*(baseline.MAPE-score.MAPE)/baseline.MAPE if pd.notna(baseline.MAPE) and baseline.MAPE>0 and pd.notna(score.MAPE) else None
     flagged=backtest[(backtest.phase==phase)&(backtest.model==meta['selected_model'])&(~backtest.converged)]
     if len(flagged):
         st.warning(f'Some model fits could not finish reliably. The selected model has {len(flagged)} affected predictions across the three prediction lengths in this period. They remain in the comparison so every model uses the same months; treat these results as provisional.')
     period='August 2023–July 2024' if phase=='validation' else 'August 2024–July 2026'
     st.caption(f'{period} · {int(score.N)} months compared. These are saved historical checks using the original July 2026 data. The latest forecast has not yet been evaluated here, and these periods have already been inspected during development.')
     cards=st.columns(3)
-    cards[0].metric('Average forecast miss',f'{score.MAE:.2f} percentage points',help='The average distance between predicted and observed inflation, ignoring whether the prediction was too high or too low. Smaller is better.')
-    cards[1].metric('Compared with repeating last month','No comparison' if improvement is None else f'{abs(improvement):.1f}% '+('smaller miss' if improvement>=0 else 'larger miss'),help='Compares the selected model’s average miss with a simple forecast that repeats the last known inflation rate. This is an error comparison, not an accuracy percentage.')
-    cards[2].metric('Months checked',int(score.N),help='The number of actual monthly inflation observations used for this prediction length.')
-    narrative(f'The selected model missed the observed inflation rate by {score.MAE:.2f} percentage points on average when predicting {h} month(s) ahead. Repeating the last known rate missed by {baseline.MAE:.2f} percentage points on average. For example, predicting 4% when inflation is 5% is a miss of 1 percentage point. A smaller average miss is better, but it does not guarantee the next forecast will be close.','What these numbers mean')
-    chart=subset.assign(Model=subset.model.map(model_names)).rename(columns={'MAE':'Average miss (percentage points)'})
-    fig=px.bar(chart,x='Average miss (percentage points)',y='Model',orientation='h',color_discrete_sequence=['#00875a'])
-    st.plotly_chart(style(fig,'Which approach had smaller misses?',470),width='stretch',config={'displayModeBar':False})
-    st.caption('Shorter bars mean closer historical predictions. This chart ranks average misses; the original model selection used a separate error score that gives more weight to large misses, averaged over all three prediction lengths.')
+    cards[0].metric('Average forecast error','Unavailable' if pd.isna(score.MAPE) else f'{score.MAPE:.1f}%',help='Each prediction’s absolute error is divided by the absolute observed inflation rate, multiplied by 100, then averaged. Smaller is better. Zero observed rates cannot be included.')
+    cards[1].metric('Compared with repeating last month','No comparison' if improvement is None else f'{abs(improvement):.1f}% '+('smaller miss' if improvement>=0 else 'larger miss'),help='Compares the selected model’s average percentage error with a simple forecast that repeats the last known inflation rate. This is an error comparison, not an accuracy percentage.')
+    cards[2].metric('Months checked',int(score.Scored_months),help='The number of months used to calculate percentage error. A month with zero observed inflation is excluded because division by zero is undefined.')
+    if pd.notna(score.MAPE):
+        narrative(f'The selected model’s average percentage error was {score.MAPE:.1f}% when predicting {h} month(s) ahead. Repeating the last known rate had an average percentage error of {baseline.MAPE:.1f}%. For example, predicting 4% when observed inflation is 5% gives a 20% error relative to that observed rate. This measures prediction error; it is not the inflation rate or an accuracy percentage.','What these numbers mean')
+    else:
+        st.info('Percentage error is unavailable because there are no nonzero observed inflation rates in this comparison.')
+    if int(score.Scored_months)<int(score.N):
+        st.caption(f'{int(score.N-score.Scored_months)} months with zero observed inflation are excluded from percentage errors for every model. Predictions for those months remain in the observed-versus-predicted chart and original technical scores.')
+    chart=subset.assign(Model=subset.model.map(model_names)).rename(columns={'MAPE':'Average forecast error (%)'})
+    fig=px.bar(chart,x='Average forecast error (%)',y='Model',orientation='h',color_discrete_sequence=['#00875a'])
+    st.plotly_chart(style(fig,'Which approach had lower percentage errors?',470),width='stretch',config={'displayModeBar':False})
+    st.caption('Shorter bars mean closer historical predictions. This chart ranks average percentage errors; the original model selection used a separate error score that gives more weight to large misses, averaged over all three prediction lengths.')
     name=st.selectbox('Compare predicted and observed inflation',list(meta['specifications']),index=list(meta['specifications']).index(meta['selected_model']),format_func=lambda value:model_names.get(value,value))
     comparison=backtest[(backtest.phase==phase)&(backtest.horizon==h)&(backtest.model==name)].sort_values('target')
     fig=go.Figure()
@@ -274,8 +281,8 @@ elif page=='Model performance':
         st.warning(f'{model_names.get(name,name)}: {len(failed)} predictions at this prediction length came from model fits that could not finish reliably.')
         st.dataframe(failed.rename(columns={'origin':'Last month used','target':'Predicted month','horizon':'Months ahead','estimate':'Predicted inflation (%)'}),hide_index=True,width='stretch')
     with st.expander('Technical scores and model details'):
-        st.write('MAE is the average miss shown above. RMSE gives extra weight to large misses. Both are measured in percentage points, and lower values are better.')
-        st.dataframe(subset.assign(Model=subset.model.map(model_names))[['Model','MAE','RMSE','N']].rename(columns={'N':'Months checked'}),hide_index=True,width='stretch')
+        st.write('The public cards show MAPE: average absolute error relative to observed inflation, expressed as a percentage. It can be large when observed inflation is close to zero. The original MAE and RMSE below retain their percentage-point units; RMSE gives extra weight to large misses. Lower values are better.')
+        st.dataframe(subset.assign(Model=subset.model.map(model_names))[['Model','MAPE','Scored_months','MAE','RMSE','N']].rename(columns={'N':'Months checked'}),hide_index=True,width='stretch')
         st.caption(f'The selected model remains {meta["selected_model"]}, chosen using the earlier comparison period. The later check does not change that selection.')
         st.write(f'Technical name of the inspected model: {name}')
         spec=meta['specifications'][name]

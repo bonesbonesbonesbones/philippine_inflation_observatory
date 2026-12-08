@@ -4,6 +4,8 @@ A local academic prototype based on the supplied project proposal. The Streamlit
 
 The repository includes the November 2026 public data snapshot, source downloads and attribution in `data/snapshots/2026-11-01/`, executed notebook 06 and its results. A fresh checkout uses `artifacts/public_release/` for updated history and forecasts; a newer successful local update takes precedence. Original model evaluation remains fixed to notebook 04.
 
+Model performance presents average percentage error (MAPE) for public readers: average absolute prediction error divided by absolute observed inflation, multiplied by 100. Zero observed inflation months are excluded from this percentage calculation and explicitly counted; original MAE/RMSE scores retain all evaluation targets and their original units in technical details. The baseline comparison uses the same MAPE measure. Percentage error is not an accuracy percentage and does not change notebook 04's original model selection.
+
 ## Run
 
 Use Python 3.12. Create a virtual environment and install `requirements.txt`. Open `notebooks/04_proposal_simple_experiment.ipynb` and run all cells. Cleaning, preparation, SARIMA/SARIMAX fitting, validation, testing, plots and app exports are in this notebook.

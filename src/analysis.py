@@ -25,6 +25,15 @@ def presentation_table(frame, labels=None):
     return shown
 
 
+def percentage_error_summary(predictions):
+    """Average absolute percent error; zero actuals cannot be denominators."""
+    errors=predictions[['model','actual','estimate']].copy()
+    denominator=errors.actual.abs().replace(0,np.nan)
+    errors['percentage_error']=(errors.estimate-errors.actual).abs()/denominator*100
+    return errors.groupby('model').agg(MAPE=('percentage_error','mean'),
+                                      Scored_months=('percentage_error','count')).reset_index()
+
+
 def movement_insights(full, targets, indicator, lag=0):
     """Count directions of genuine calendar-month changes, even in Levels view."""
     pairs = relationship_pairs(full, targets, indicator, lag, changes=True)
