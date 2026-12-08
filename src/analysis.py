@@ -16,10 +16,22 @@ LABELS={
 UNITS={'inflation':'%','exchange_rate':'PHP/USD','policy_rate':'%','m3':'million PHP','m3_growth':'%'}
 
 
+def relative_change_text(first, last):
+    """Signed change relative to the magnitude of the starting observation."""
+    if pd.isna(first) or pd.isna(last) or first == 0:
+        return 'Unavailable'
+    return f'{100*(last-first)/abs(first):+.2f}%'
+
+
 def presentation_table(frame, labels=None):
     """Label a display/export copy while preserving calculation field names."""
     names = {**LABELS, **(labels or {})}
     shown = frame.rename(columns=names).copy()
+    for column in shown.columns:
+        if pd.api.types.is_datetime64_any_dtype(shown[column]):
+            shown[column] = shown[column].dt.strftime('%B %Y').fillna('Unavailable')
+    if isinstance(shown.index, pd.DatetimeIndex):
+        shown.index = shown.index.strftime('%B %Y')
     if not isinstance(shown.index, pd.MultiIndex):
         shown.index = shown.index.rename(names.get(shown.index.name, shown.index.name))
     return shown
@@ -34,24 +46,46 @@ def percentage_error_summary(predictions):
                                       Scored_months=('percentage_error','count')).reset_index()
 
 
-def movement_insights(full, targets, indicator, lag=0):
+def movement_insights(full, targets, indicator, lag=0, changes=False):
     """Count directions of genuine calendar-month changes, even in Levels view."""
+    selected=relationship_pairs(full, targets, indicator, lag, changes=changes)
+    timing = 'in the same month' if lag == 0 else f'{lag} months earlier'
+    mode='Monthly changes' if changes else 'Levels'
+    context=f'{mode} view of {LABELS[indicator].lower()}, {timing}. '
+    if selected.empty:
+        return context+'No complete paired observations match these filters. Choose another period, indicator or timing.'
+    context+=(f'The comparison includes {len(selected)} of {len(targets)} selected inflation months, '
+              f'from {selected.index[0]:%B %Y} to {selected.index[-1]:%B %Y}. ')
+    if not changes:
+        def formatted(value, field):
+            if field=='exchange_rate': return f'PHP {value:,.2f} per USD 1'
+            if field=='m3': return f'PHP {value:,.2f} million'
+            return f'{value:,.2f}%'
+        context+=(f'Across these paired observations, inflation went from {formatted(selected.inflation.iloc[0], "inflation")} '
+                  f'to {formatted(selected.inflation.iloc[-1], "inflation")}; the paired indicator went from '
+                  f'{formatted(selected.indicator.iloc[0], indicator)} to {formatted(selected.indicator.iloc[-1], indicator)}. ')
     pairs = relationship_pairs(full, targets, indicator, lag, changes=True)
     if pairs.empty:
-        return 'There are no complete month-to-month changes to compare for this selection.'
+        return context+'There are no complete month-to-month changes to compare for this selection.'
     y, x = pairs.inflation.round(10), pairs.indicator.round(10)
     together = int(((y * x) > 0).sum())
     opposite = int(((y * x) < 0).sum())
     unchanged = len(pairs) - together - opposite
     peak = y.abs().idxmax()
-    timing = 'in the same month' if lag == 0 else f'{lag} months earlier'
-    change_unit = 'percentage points' if indicator in ('policy_rate', 'm3_growth') else UNITS[indicator]
-    return (f'Across {len(pairs)} paired monthly changes, inflation and {LABELS[indicator].lower()} '
+    previous=full.sort_index().asfreq('MS').shift(1)
+    indicator_month=pd.Timestamp(pairs.loc[peak,'source_month'])
+    def relative(change, before):
+        return 'unavailable because the previous value is zero or missing' if pd.isna(before) or before==0 else f'{100*change/abs(before):+,.2f}%'
+    inflation_change=relative(y.loc[peak],previous.inflation.get(peak,np.nan))
+    indicator_change=relative(x.loc[peak],previous[indicator].get(indicator_month,np.nan))
+    return (context+f'Across {len(pairs)} paired monthly changes, inflation and {LABELS[indicator].lower()} '
             f'moved in the same direction in {together} months ({together/len(pairs):.0%}), '
             f'in opposite directions in {opposite}, and at least one was unchanged in {unchanged}. '
-            f'The largest absolute inflation change was {y.loc[peak]:+.2f} percentage points in {peak:%B %Y}; '
-            f'the paired indicator change was {x.loc[peak]:+,.2f} {change_unit} {timing}. '
-            'These counts use changes from the previous calendar month, including when the charts show levels. '
+            f'The largest absolute movement in the inflation rate occurred in {peak:%B %Y}. '
+            f'In that month, the relative inflation change was {inflation_change}; '
+            f'the paired indicator change for {indicator_month:%B %Y} was {indicator_change}. '
+            'These percentages compare each change with the size of its previous-month value; they are not the inflation rate itself. '
+            'The direction counts use consecutive calendar-month changes, including when the charts show levels. '
             'They describe this period and do not establish cause and effect or forecast accuracy.')
 
 def history_narrative(frame):
@@ -64,7 +98,7 @@ def history_narrative(frame):
     direction='rose' if delta>0 else 'fell' if delta<0 else 'was unchanged'
     return (f'Across {len(s)} selected months, headline inflation {direction} from {s.iloc[0]:.1f}% '
             f'in {s.index[0]:%B %Y} to {s.iloc[-1]:.1f}% in {s.index[-1]:%B %Y} '
-            f'({delta:+.2f} percentage points). The unweighted average monthly year-on-year rate was {s.mean():.2f}%. '
+            f'(relative change: {relative_change_text(s.iloc[0],s.iloc[-1])}). The unweighted average monthly year-on-year rate was {s.mean():.2f}%. '
             f'The highest selected rate was {s.max():.1f}% in {s.idxmax():%B %Y}; '
             f'the lowest was {s.min():.1f}% in {s.idxmin():%B %Y}. '
             'These are summaries of the selected observations, not cumulative inflation or an official annual rate.')

@@ -14,12 +14,13 @@ import pandas as pd
 import streamlit as st
 import plotly.graph_objects as go
 import plotly.express as px
+from plotly.subplots import make_subplots
 # An existing Streamlit session may still hold the pre-insights module after an update.
 import importlib
 import src.analysis as analysis_module
-if not all(hasattr(analysis_module,name) for name in ['movement_insights','percentage_error_summary']):
+if not all(hasattr(analysis_module,name) for name in ['movement_insights','percentage_error_summary','relative_change_text']):
     importlib.reload(analysis_module)
-from src.analysis import LABELS, UNITS, history_narrative, relationship_pairs, presentation_table, movement_insights, percentage_error_summary
+from src.analysis import LABELS, UNITS, history_narrative, relationship_pairs, presentation_table, movement_insights, percentage_error_summary, relative_change_text
 from src.filters import historical_filters
 from src.experiment import EXPERIMENT, FILES, load_experiment
 from src.ui import apply_theme, page_header, PAGES, ICONS
@@ -76,13 +77,15 @@ def style(fig,title=None,height=340):
     has_legend=any(trace.name and trace.showlegend is not False for trace in fig.data)
     fig.update_layout(template='plotly_white',height=height,
         title=dict(text=title,x=.02,y=.98,xanchor='left',yanchor='top',font=dict(size=15),automargin=True),
-        paper_bgcolor='white',plot_bgcolor='white',margin=dict(l=24,r=24,t=55,b=88 if has_legend else 45,autoexpand=True),
+        paper_bgcolor='white',plot_bgcolor='white',margin=dict(l=72,r=24,t=65,b=100 if has_legend else 62,autoexpand=True),
         font=dict(family='Inter, Segoe UI, sans-serif',size=13,color='#64748b'),
         legend=dict(orientation='h',y=-.22,x=0,yanchor='top',xanchor='left',
             entrywidth=150,entrywidthmode='pixels',font=dict(size=12)),hovermode='x unified')
     fig.add_shape(type='line',xref='paper',yref='paper',x0=0,x1=1,y0=1.075,y1=1.075,line=dict(color='#dce2ec',width=1))
     fig.update_xaxes(showgrid=False,automargin=True,title_standoff=18)
-    fig.update_yaxes(gridcolor='#edf1f5',zeroline=False,automargin=True,title_standoff=16)
+    fig.update_yaxes(gridcolor='#edf1f5',zeroline=False,automargin=True,title_standoff=20)
+    if any(trace.x is not None and pd.api.types.is_datetime64_any_dtype(pd.Series(trace.x).dtype) for trace in fig.data):
+        fig.update_xaxes(hoverformat='%B %Y')
     return fig
 
 if page=='Overview':
@@ -96,11 +99,9 @@ if page=='Overview':
     c[1].caption(f'{len(latest)} observed months · not cumulative')
     c[2].metric('Peak inflation',f'{latest.max():.1f}%')
     c[2].caption(f'{latest.idxmax():%B %Y}')
-    c[3].metric('Period change',f'{change:+.2f} percentage points')
-    c[3].caption(f'First to last selected month')
+    c[3].metric('Change in inflation rate',relative_change_text(latest.iloc[0],latest.iloc[-1]),help='Percentage change relative to the size of the first selected inflation rate. For example, a rate moving from 5% to 6% is a 20% relative increase. Unavailable if the starting rate is zero.')
+    c[3].caption('Relative % change · first to last selected month')
     st.markdown(f'<div class="note">Forecast origin: {origin:%B %Y}. Notebook 04 model selection. Forecast targets: {forecast.target.iloc[0]:%B %Y}–{forecast.target.iloc[-1]:%B %Y}. Estimates use observations through the stated origin. Evaluation is retrospective; original release dates were not supplied.</div>',unsafe_allow_html=True)
-    if (meta['production_diagnostics'].get('ljung_box_p_lag12') or 1)<.05:
-        st.warning('Model review needed: residual autocorrelation remains. Forecasts are provisional while the statistical specification is refined.')
     left,right=st.columns([1.6,1])
     with left:
         st.subheader('Historical trend and forecast')
@@ -131,13 +132,13 @@ if page=='Overview':
             st.metric(r.target.strftime('%B %Y'),f'{r.estimate:.2f}%')
             change=r.estimate-data.loc[origin,'inflation']
             direction='Unchanged at the displayed precision' if round(change,2)==0 else ('Higher' if change>0 else 'Lower')
-            st.caption(f'{direction} · {change:+.2f} percentage points versus {origin:%b %Y}')
+            st.caption(f'{direction} · {relative_change_text(data.loc[origin,"inflation"],r.estimate)} relative to {origin:%b %Y}')
             st.caption('95% interval unavailable' if pd.isna(r.lower_95) else f'95% interval: {r.lower_95:.2f}% to {r.upper_95:.2f}%')
         st.download_button('Download forecast',forecast.to_csv(index=False),'inflation_forecast.csv','text/csv',width='stretch')
     end_change=forecast.estimate.iloc[-1]-data.loc[origin,'inflation']
     outlook='remain unchanged at the displayed precision' if round(end_change,2)==0 else ('rise' if end_change>0 else 'fall')
-    narrative(f'From the {origin:%B %Y} observation of {data.loc[origin,"inflation"]:.1f}%, the selected {meta["selected_model"]} estimates {forecast.estimate.iloc[0]:.2f}%, {forecast.estimate.iloc[1]:.2f}% and {forecast.estimate.iloc[2]:.2f}% for the next three months. By {forecast.target.iloc[-1]:%B %Y}, inflation is projected to {outlook} ({end_change:+.2f} percentage points versus the origin). Remaining residual autocorrelation and unavailable release histories limit reliability.','Forecast interpretation')
-    st.caption('Inflation is year-on-year percent. Forecast errors and changes are percentage points. Model intervals do not include all parameter or data-revision uncertainty.')
+    narrative(f'From the {origin:%B %Y} observation of {data.loc[origin,"inflation"]:.1f}%, the selected {meta["selected_model"]} estimates {forecast.estimate.iloc[0]:.2f}%, {forecast.estimate.iloc[1]:.2f}% and {forecast.estimate.iloc[2]:.2f}% for the next three months. By {forecast.target.iloc[-1]:%B %Y}, inflation is projected to {outlook} ({relative_change_text(data.loc[origin,"inflation"],forecast.estimate.iloc[-1])} relative to the origin). Remaining residual autocorrelation and unavailable release histories limit reliability.','Forecast interpretation')
+    st.caption('Inflation rates are year-on-year percentages. Relative changes compare rates with the size of their starting value; they are not the inflation rate itself. Relative changes are unavailable when the starting rate is zero. Model intervals do not include all parameter or data-revision uncertainty.')
 
 elif page=='Historical analysis':
     heading('Historical inflation analysis','Filter the historical record, compare years, and inspect the monthly observations behind each summary.')
@@ -146,7 +147,7 @@ elif page=='Historical analysis':
     k[0].metric('Selected months',len(s))
     k[1].metric('Average monthly rate',f'{s.mean():.2f}%')
     k[2].metric('Peak rate',f'{s.max():.1f}%')
-    k[3].metric('First-to-last change',f'{s.iloc[-1]-s.iloc[0]:+.2f} percentage points')
+    k[3].metric('Relative change',relative_change_text(s.iloc[0],s.iloc[-1]),help='First-to-last change as a percentage of the size of the first selected inflation rate. Unavailable when the starting rate is zero.')
     narrative(history_narrative(filtered))
     tabs=st.tabs(['Monthly history','Compare years','Historical records'])
     with tabs[0]:
@@ -174,15 +175,24 @@ elif page=='Economic indicators':
     st.write(', '.join(feature_labels[f] for f in selected_features) if selected_features else 'The selected model uses historical inflation only.')
     st.caption('Selection uses validation forecasting error. Economic predictors use a five-month lag relative to the target month. Inclusion indicates predictive use, not a causal effect or completed stability assessment.')
     labels={col:f'{LABELS[col]} ({UNITS[col]})' for col in ['exchange_rate','policy_rate','m3','m3_growth']}
+    st.divider()
     indicator_cards=st.columns(4)
+    card_titles={'exchange_rate':'Exchange rate','policy_rate':'Policy interest rate','m3':'Money supply (M3)','m3_growth':'Annual money supply growth'}
     for card,col in zip(indicator_cards,labels):
         observed=filtered[col].dropna()
         amount=None if observed.empty else observed.iloc[-1]
         formatted=('Unavailable' if amount is None else
-                   f'PHP {amount:,.2f} per USD 1' if col=='exchange_rate' else
-                   f'PHP {amount:,.2f} million' if col=='m3' else f'{amount:,.2f}%')
-        card.metric(LABELS[col],formatted)
-        card.caption(UNITS[col]+(' · no selected observations' if observed.empty else f' · {observed.index[-1]:%b %Y}'))
+                   f'₱{amount:,.2f}' if col=='exchange_rate' else
+                   f'₱{amount/1_000_000:,.2f} trillion' if col=='m3' else f'{amount:,.2f}%')
+        help_text={
+            'exchange_rate':'Monthly average Philippine pesos needed to buy one US dollar.',
+            'policy_rate':'Central bank policy interest rate, expressed as a percentage.',
+            'm3':'Money supply is shown in trillions of Philippine pesos. The BSP source reports million PHP; divide that value by 1,000,000 to convert to trillions. One trillion pesos is 1,000,000,000,000 pesos. The full source value remains available in Data explorer.',
+            'm3_growth':'Money supply growth compared with the same month one year earlier, expressed as a percentage.'}
+        card.metric(card_titles[col],formatted,help=help_text[col])
+        detail={'exchange_rate':'per US$1','policy_rate':'Annual policy rate','m3':'Trillion Philippine pesos','m3_growth':'Year-on-year growth'}[col]
+        card.caption(detail+(' · no selected observations' if observed.empty else f' · {observed.index[-1]:%B %Y}'))
+    st.divider()
     for cols in [('exchange_rate','policy_rate'),('m3','m3_growth')]:
         for panel,col in zip(st.columns(2),cols):
             with panel:
@@ -192,7 +202,9 @@ elif page=='Economic indicators':
                     continue
                 st.caption(f'{valid.index[0]:%b %Y} – {valid.index[-1]:%b %Y}')
                 plot=filtered.reindex(pd.date_range(start_month,end_month,freq='MS')).rename_axis('date').reset_index()
-                st.plotly_chart(style(px.line(plot,x='date',y=col,labels={'date':'Month',col:f'{LABELS[col]} ({UNITS[col]})'},color_discrete_sequence=['#00875a']),labels[col],300),width='stretch',config={'displayModeBar':False})
+                fig=px.line(plot,x='date',y=col,labels={'date':'Month',col:LABELS[col]},color_discrete_sequence=['#00875a'])
+                fig.update_yaxes(title={'exchange_rate':'PHP per USD','policy_rate':'Percent (%)','m3':'Million PHP','m3_growth':'Annual growth (%)'}[col])
+                st.plotly_chart(style(fig,labels[col],350),width='stretch',config={'displayModeBar':False})
                 narrative(f'{LABELS[col]} moved from {valid.iloc[0]:,.2f} to {valid.iloc[-1]:,.2f} {UNITS[col]} across {len(valid)} available selected months. This is an observed first-to-last change; it does not establish its effect on inflation.')
     st.info(f'Unemployment was not supplied. Money supply (M3) is available in the active dataset through {data.m3.last_valid_index():%B %Y}. Policy-rate history includes carried-forward decisions and requires review of regime/effective-date changes.')
 
@@ -215,17 +227,34 @@ elif page=='Relationship analysis':
         st.info('No matching observations for this selection. Choose a longer period or another indicator.')
     else:
         plot=pairs.reindex(pd.date_range(start_month,end_month,freq='MS')).rename_axis('date').reset_index()
-        for panel,field,label in zip(st.columns(2),['inflation','indicator'],[inflation_label,indicator_label]):
-            with panel:
-                fig=px.line(plot,x='date',y=field,labels={'date':'Inflation month',field:label},color_discrete_sequence=['#00875a' if field=='inflation' else '#4263a8'])
-                fig.update_traces(connectgaps=False)
-                st.plotly_chart(style(fig,label,360),width='stretch',config={'displayModeBar':False})
-        st.caption('Both charts use inflation months on the horizontal axis. The indicator chart uses the selected earlier-month timing. Each chart has its own vertical scale; compare timing, not line heights.')
+        shared_units=indicator in ['policy_rate','m3_growth']
+        indicator_unit=('percentage points' if shared_units else UNITS[indicator]) if changes else UNITS[indicator]
+        short_names={'exchange_rate':'Exchange rate','policy_rate':'Policy interest rate','m3_growth':'Money supply growth','m3':'Money supply'}
+        fig=make_subplots(specs=[[{'secondary_y':not shared_units}]])
+        fig.add_trace(go.Scatter(x=plot.date,y=plot.inflation,name='Inflation',mode='lines',connectgaps=False,
+            line=dict(color='#00875a',width=3),hovertemplate='%{x|%B %Y}<br>Inflation: %{y:.2f}<extra></extra>'),secondary_y=False)
+        fig.add_trace(go.Scatter(x=plot.date,y=plot.indicator,name=short_names[indicator],mode='lines',connectgaps=False,
+            customdata=plot.source_month.dt.strftime('%B %Y'),line=dict(color='#4263a8',width=3,dash='dash'),
+            hovertemplate='%{x|%B %Y}<br>Indicator: %{y:,.2f}<br>Indicator month: %{customdata}<extra></extra>'),secondary_y=not shared_units)
+        fig=style(fig,'Inflation and selected indicator',430)
+        fig.update_xaxes(title='Inflation month')
+        fig.update_yaxes(title=('Change in rate' if changes else 'Rate (%)') if shared_units else ('Inflation change' if changes else 'Inflation (%)'),secondary_y=False)
+        if not shared_units:
+            fig.update_yaxes(title=indicator_unit,showgrid=False,secondary_y=True)
+            fig.update_layout(margin=dict(r=90))
+        st.plotly_chart(fig,width='stretch',config={'displayModeBar':False})
+        st.caption('Both lines share the same scale.' if shared_units else 'Inflation uses the left scale; the selected indicator uses the right scale. The scales differ, so line crossings and similar heights do not indicate equal values.')
+        if changes:
+            st.caption('Changes in inflation, policy interest rates and annual growth rates are differences between percentage rates, measured in percentage points. Other indicator changes retain their original units.')
+        st.caption(f'The indicator line represents {LABELS[indicator].lower()} '+('in the same month.' if lag==0 else f'{lag} months before each inflation month.'))
+        narrative(movement_insights(data,filtered.index,indicator,int(lag),changes=changes),'What the data shows')
+        st.info('Causation disclaimer: moving together or in opposite directions does not show that one indicator causes the other. Other economic factors, timing and data revisions can affect the patterns. This chart does not establish an indicator’s effect on inflation or its ability to improve forecasts.')
         display_pairs=pairs.reset_index().rename(columns={'index':'date'})
-        fig=px.scatter(display_pairs,x='indicator',y='inflation',hover_data=['date','source_month'],labels={'date':'Inflation month','source_month':'Indicator month','indicator':indicator_label,'inflation':inflation_label},color_discrete_sequence=['#00875a'])
+        fig=px.scatter(display_pairs,x='indicator',y='inflation',hover_data={'date':'|%B %Y','source_month':'|%B %Y'},labels={'date':'Inflation month','source_month':'Indicator month','indicator':indicator_label,'inflation':inflation_label},color_discrete_sequence=['#00875a'])
+        fig.update_xaxes(title=('Indicator monthly change' if changes else LABELS[indicator].split(' (')[0])+f' ({UNITS[indicator]})')
+        fig.update_yaxes(title='Inflation change' if changes else 'Inflation (%)')
         st.plotly_chart(style(fig,'How the paired values compare',400),width='stretch',config={'displayModeBar':False})
         narrative(f'These charts compare {len(pairs)} complete paired months. Each dot represents one inflation month paired with the selected indicator '+('in the same month.' if lag==0 else f'{lag} months earlier.')+' Hover over a dot to see the dates and values. Clusters and unusual points describe this selection; they do not establish that the indicator causes inflation or improves the forecasting model.')
-    narrative(movement_insights(data,filtered.index,indicator,int(lag)),'What the data shows')
     with st.expander('View and download compared records'):
         pair_labels={'inflation':inflation_label,'indicator':indicator_label,'date':'Inflation month'}
         shown_pairs=presentation_table(pairs,pair_labels)
@@ -279,7 +308,7 @@ elif page=='Model performance':
     failed=comparison.loc[~comparison.converged,['origin','target','horizon','estimate']]
     if len(failed):
         st.warning(f'{model_names.get(name,name)}: {len(failed)} predictions at this prediction length came from model fits that could not finish reliably.')
-        st.dataframe(failed.rename(columns={'origin':'Last month used','target':'Predicted month','horizon':'Months ahead','estimate':'Predicted inflation (%)'}),hide_index=True,width='stretch')
+        st.dataframe(presentation_table(failed,{'origin':'Last month used','target':'Predicted month','horizon':'Months ahead','estimate':'Predicted inflation (%)'}),hide_index=True,width='stretch')
     with st.expander('Technical scores and model details'):
         st.write('The public cards show MAPE: average absolute error relative to observed inflation, expressed as a percentage. It can be large when observed inflation is close to zero. The original MAE and RMSE below retain their percentage-point units; RMSE gives extra weight to large misses. Lower values are better.')
         st.dataframe(subset.assign(Model=subset.model.map(model_names))[['Model','MAPE','Scored_months','MAE','RMSE','N']].rename(columns={'N':'Months checked'}),hide_index=True,width='stretch')
@@ -306,8 +335,9 @@ elif page=='Data explorer':
     chart_data=view.reindex(pd.date_range(start_month,end_month,freq='MS')).rename_axis('date').reset_index()
     unit=UNITS.get(chart_indicator,UNITS.get({'exchange_lag5':'exchange_rate','policy_lag5':'policy_rate','m3_growth_lag5':'m3_growth'}.get(chart_indicator,''),''))
     fig=px.line(chart_data,x='date',y=chart_indicator,labels={'date':'Month',chart_indicator:f'{LABELS[chart_indicator]} ({unit})'},color_discrete_sequence=['#00875a'])
+    fig.update_yaxes(title=unit)
     fig.update_traces(connectgaps=False)
-    st.plotly_chart(style(fig,'Selected indicator over time',360),width='stretch',config={'displayModeBar':False})
+    st.plotly_chart(style(fig,LABELS[chart_indicator],360),width='stretch',config={'displayModeBar':False})
     quality=pd.DataFrame({'Indicator':[LABELS[c] for c in columns],'Available':[int(view[c].notna().sum()) for c in columns],'Missing':[int(view[c].isna().sum()) for c in columns]}).melt(id_vars='Indicator',var_name='Status',value_name='Months')
     fig=px.bar(quality,x='Months',y='Indicator',color='Status',orientation='h',barmode='stack',color_discrete_map={'Available':'#00875a','Missing':'#d5a13c'})
     st.plotly_chart(style(fig,'Data availability in the selected period',max(320,70*len(columns)+100)),width='stretch',config={'displayModeBar':False})
@@ -318,7 +348,7 @@ elif page=='Data explorer':
     coverage=pd.DataFrame({'Available months':data.notna().sum(),'Missing months':data.isna().sum(),
                            'First available':[data[c].first_valid_index() for c in data],
                            'Last available':[data[c].last_valid_index() for c in data]})
-    st.dataframe(coverage.rename(index=LABELS).rename_axis('Indicator'),width='stretch')
+    st.dataframe(presentation_table(coverage.rename(index=LABELS).rename_axis('Indicator')),width='stretch')
     st.caption(f'The active dataset contains {len(data)} monthly rows from {data.index[0]:%B %Y} to {data.index[-1]:%B %Y}. Blank means unavailable, not zero. Annual money supply growth needs 12 prior months; five-month lags create additional starting blanks. There are {len(data.dropna())} complete rows. No source values are filled with zero.')
     with st.expander('Policy descriptions requiring review'):
         st.dataframe(pd.read_csv(active/'policy_review.csv'),hide_index=True)
@@ -328,7 +358,7 @@ elif page=='Data status':
 
 else:
     heading('Data architecture','A traceable path from source observations to model runs, predictions, and measured errors.')
-    st.info('The active experiment reads notebook 04 CSV exports. This SQL diagram documents the existing prototype storage; its legacy records are not the active experiment results.')
+    st.info('This diagram shows the data structure used in the experiments. The records below describe earlier experiments and may differ from the current results.')
     st.markdown((ROOT/'docs/data-model.md').read_text(encoding='utf-8').split('```mermaid')[0])
     st.graphviz_chart('''digraph {rankdir=LR; node [shape=box style="rounded,filled" fillcolor="#e8f3f2" fontname="Arial" color="#16857c"];
         source_vintage -> observation; indicator -> observation; geography -> observation;
@@ -340,7 +370,7 @@ else:
     if (ROOT/'database/inflation.db').exists():
         with sqlite3.connect(f"file:{(ROOT/'database/inflation.db').as_posix()}?mode=ro",uri=True) as db:
             counts={t:db.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in ['observation','model_run','forecast','forecast_evaluation']}
-        st.caption('Legacy database record counts')
+        st.caption('Earlier experiment records')
         for col,(name,n) in zip(st.columns(4),counts.items()):
             col.metric(name.replace('_',' ').title(),f'{n:,}')
     st.download_button('Download SQL schema',(ROOT/'database/schema.sql').read_text(),'schema.sql')

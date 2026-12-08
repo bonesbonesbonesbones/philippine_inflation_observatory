@@ -1,7 +1,7 @@
 """Read-only public data coverage and forecast readiness."""
 import pandas as pd
 import streamlit as st
-from src.analysis import LABELS, UNITS
+from src.analysis import LABELS, UNITS, presentation_table
 from src.updates import latest_report
 
 
@@ -22,7 +22,7 @@ def render_update_page(data, meta):
                      'First available month': values.index.min() if len(values) else pd.NaT,
                      'Latest available month': values.index.max() if len(values) else pd.NaT,
                      'Available months': len(values), 'Unit': UNITS[column]})
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
+    st.dataframe(presentation_table(pd.DataFrame(rows)), hide_index=True, width='stretch')
     st.caption('Coverage describes the active published dataset. It does not claim that every source has released data for the current month. Policy rates carry forward between recorded decisions; money supply growth is calculated from published levels.')
     st.subheader('Indicators available for the forecast')
     features = meta['specifications'][meta['selected_model']]['features']
@@ -43,7 +43,7 @@ def render_update_page(data, meta):
             st.success('All required indicator values are available for the published three-month forecast.')
         else:
             st.warning('Some required indicator values are unavailable. The published forecast needs review.')
-        st.dataframe(table, hide_index=True, width='stretch')
+        st.dataframe(presentation_table(table), hide_index=True, width='stretch')
         st.caption(f'The model uses indicators from {lag} months before each forecast month. A missing recent money supply observation does not block a forecast when the required earlier observation is available.')
     else:
         st.info('This model uses historical inflation without external economic indicators.')
