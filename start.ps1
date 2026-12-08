@@ -8,7 +8,7 @@ if (-not (Test-Path -LiteralPath $taskPython)) {
 $env:PYTHONPATH = $PSScriptRoot
 $env:PYTHONIOENCODING = 'utf-8'
 if ($Train) {
-    & $taskPython tools/run_notebooks.py
+    & $taskPython tools/run_notebooks.py 04_proposal_simple_experiment.ipynb
 } else {
     & $taskPython -m streamlit run app.py --global.developmentMode false --server.address 127.0.0.1 --server.port 8501 --server.headless true --browser.gatherUsageStats false
 }

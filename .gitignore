@@ -11,3 +11,5 @@ notebooks/.ipynb_checkpoints/
 *.db-journal
 *.db-wal
 *.db-shm
+data/updates/
+artifacts/active_update.json

@@ -1,0 +1,128 @@
+{
+  "experiment": "04_proposal_simple_experiment",
+  "selected_model": "SARIMAX combined",
+  "forecast_origin": "2026-07-01",
+  "training_start": "2011-06-01",
+  "specifications": {
+    "Naive": {
+      "family": "benchmark",
+      "features": [],
+      "target_relative_lag_months": 0
+    },
+    "Seasonal naive": {
+      "family": "benchmark",
+      "features": [],
+      "target_relative_lag_months": 0
+    },
+    "SARIMA": {
+      "family": "SARIMA",
+      "features": [],
+      "target_relative_lag_months": 0,
+      "order": [
+        1,
+        0,
+        0
+      ],
+      "seasonal_order": [
+        1,
+        0,
+        0,
+        12
+      ],
+      "trend": "c",
+      "standardization": "training mean and standard deviation",
+      "maxiter": 300
+    },
+    "SARIMAX exchange": {
+      "family": "SARIMAX",
+      "features": [
+        "exchange_rate"
+      ],
+      "target_relative_lag_months": 5,
+      "order": [
+        1,
+        0,
+        0
+      ],
+      "seasonal_order": [
+        1,
+        0,
+        0,
+        12
+      ],
+      "trend": "c",
+      "standardization": "training mean and standard deviation",
+      "maxiter": 300
+    },
+    "SARIMAX policy": {
+      "family": "SARIMAX",
+      "features": [
+        "policy_rate"
+      ],
+      "target_relative_lag_months": 5,
+      "order": [
+        1,
+        0,
+        0
+      ],
+      "seasonal_order": [
+        1,
+        0,
+        0,
+        12
+      ],
+      "trend": "c",
+      "standardization": "training mean and standard deviation",
+      "maxiter": 300
+    },
+    "SARIMAX M3": {
+      "family": "SARIMAX",
+      "features": [
+        "m3_growth"
+      ],
+      "target_relative_lag_months": 5,
+      "order": [
+        1,
+        0,
+        0
+      ],
+      "seasonal_order": [
+        1,
+        0,
+        0,
+        12
+      ],
+      "trend": "c",
+      "standardization": "training mean and standard deviation",
+      "maxiter": 300
+    },
+    "SARIMAX combined": {
+      "family": "SARIMAX",
+      "features": [
+        "exchange_rate",
+        "policy_rate",
+        "m3_growth"
+      ],
+      "target_relative_lag_months": 5,
+      "order": [
+        1,
+        0,
+        0
+      ],
+      "seasonal_order": [
+        1,
+        0,
+        0,
+        12
+      ],
+      "trend": "c",
+      "standardization": "training mean and standard deviation",
+      "maxiter": 300
+    }
+  },
+  "production_diagnostics": {
+    "converged": true,
+    "ljung_box_p_lag12": 0.00143,
+    "source": "Executed notebook final-fit check; p-value rounded to five decimals"
+  }
+}

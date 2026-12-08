@@ -2,8 +2,48 @@
 import numpy as np
 import pandas as pd
 
-LABELS={'inflation':'Headline inflation','exchange_rate':'PHP/USD exchange rate','policy_rate':'BSP policy rate','m3':'M3 money supply','m3_growth':'M3 year-on-year growth'}
+LABELS={
+    'inflation':'Headline inflation',
+    'exchange_rate':'Exchange rate (Philippine peso per US dollar)',
+    'policy_rate':'Central bank policy interest rate',
+    'm3':'Money supply (M3)',
+    'm3_growth':'Annual money supply growth (M3)',
+    'exchange_lag5':'Exchange rate from five months earlier',
+    'policy_lag5':'Policy interest rate from five months earlier',
+    'm3_growth_lag5':'Annual money supply growth from five months earlier',
+    'date':'Month', 'source_month':'Indicator month',
+}
 UNITS={'inflation':'%','exchange_rate':'PHP/USD','policy_rate':'%','m3':'million PHP','m3_growth':'%'}
+
+
+def presentation_table(frame, labels=None):
+    """Label a display/export copy while preserving calculation field names."""
+    names = {**LABELS, **(labels or {})}
+    shown = frame.rename(columns=names).copy()
+    if not isinstance(shown.index, pd.MultiIndex):
+        shown.index = shown.index.rename(names.get(shown.index.name, shown.index.name))
+    return shown
+
+
+def movement_insights(full, targets, indicator, lag=0):
+    """Count directions of genuine calendar-month changes, even in Levels view."""
+    pairs = relationship_pairs(full, targets, indicator, lag, changes=True)
+    if pairs.empty:
+        return 'There are no complete month-to-month changes to compare for this selection.'
+    y, x = pairs.inflation.round(10), pairs.indicator.round(10)
+    together = int(((y * x) > 0).sum())
+    opposite = int(((y * x) < 0).sum())
+    unchanged = len(pairs) - together - opposite
+    peak = y.abs().idxmax()
+    timing = 'in the same month' if lag == 0 else f'{lag} months earlier'
+    change_unit = 'percentage points' if indicator in ('policy_rate', 'm3_growth') else UNITS[indicator]
+    return (f'Across {len(pairs)} paired monthly changes, inflation and {LABELS[indicator].lower()} '
+            f'moved in the same direction in {together} months ({together/len(pairs):.0%}), '
+            f'in opposite directions in {opposite}, and at least one was unchanged in {unchanged}. '
+            f'The largest absolute inflation change was {y.loc[peak]:+.2f} percentage points in {peak:%B %Y}; '
+            f'the paired indicator change was {x.loc[peak]:+,.2f} {change_unit} {timing}. '
+            'These counts use changes from the previous calendar month, including when the charts show levels. '
+            'They describe this period and do not establish cause and effect or forecast accuracy.')
 
 def history_narrative(frame):
     s=frame.inflation.dropna().sort_index()

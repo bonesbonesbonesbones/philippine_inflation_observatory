@@ -1,0 +1,10 @@
+{
+  "snapshot": "2026-11-01",
+  "source_checked_at": "2026-12-08T10:24:41.803949+00:00",
+  "forecast_origin": "2026-11-01",
+  "selected_model": "SARIMAX combined",
+  "source_rows": 203,
+  "model_rows": 186,
+  "final_fit_converged": true,
+  "ljung_box_p_lag12": 0.000193912278090415
+}

@@ -1,0 +1,8 @@
+{
+  "policy_started_on": "2026-12-08",
+  "annual_review_months": 12,
+  "refit_on_validated_changes": true,
+  "residual_check_threshold": 0.05,
+  "error_review_multiplier": 1.5,
+  "minimum_scored_forecasts_per_horizon": 6
+}

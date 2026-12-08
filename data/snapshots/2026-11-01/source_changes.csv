@@ -1,0 +1,16 @@
+date,indicator,old,new,change
+2026-08-01,inflation,,6.1,added
+2026-09-01,inflation,,7.2,added
+2026-10-01,inflation,,7.8,added
+2026-11-01,inflation,,7.4,added
+2026-08-01,exchange_rate,,61.32810526315789,added
+2026-09-01,exchange_rate,,62.6125,added
+2026-10-01,exchange_rate,,63.099636363636364,added
+2026-11-01,exchange_rate,,63.5581052631579,added
+2026-07-01,m3,20519680.822251398,20458793.18728202,revised
+2026-08-01,m3,,20613962.28093935,added
+2026-09-01,m3,,20701758.856833033,added
+2026-08-01,policy_rate,,5.0,added
+2026-09-01,policy_rate,,5.0,added
+2026-10-01,policy_rate,,5.5,added
+2026-11-01,policy_rate,,5.5,added

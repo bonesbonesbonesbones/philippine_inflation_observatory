@@ -1,0 +1,40 @@
+{
+  "id": "20261208T102441791509Z",
+  "checked_at": "2026-12-08T10:24:41.803949+00:00",
+  "status": "published",
+  "sources": [
+    {
+      "indicator": "inflation",
+      "url": "https://openstat.psa.gov.ph/PXWeb/api/v1/en/DB/2M/PI/CPI/2018NEW/0012M4ACP23.px",
+      "status": "ok",
+      "latest_month": "2026-11-01",
+      "sha256": "59a73158c7facee3202e50b28a2bad4c9e4e3c4450ff2b552ec78f03dd86bb81"
+    },
+    {
+      "indicator": "exchange_rate",
+      "url": "https://www.bsp.gov.ph/statistics/external/pesodollar.xlsx",
+      "status": "ok",
+      "latest_month": "2026-11-01",
+      "sha256": "d0f5c16fb97d7f3150a28200afaad90b3162ee2a720de079db3797d9bb103f99"
+    },
+    {
+      "indicator": "m3",
+      "url": "https://www.bsp.gov.ph/Statistics/Financial%20System%20Accounts/dcs_srf.xlsx",
+      "status": "ok",
+      "latest_month": "2026-09-01",
+      "sha256": "9e9d454369655404b82193c043729b07184309f338cec14102d81bace3d0dfe6"
+    },
+    {
+      "indicator": "policy_rate",
+      "url": "https://www.bsp.gov.ph/_api/web/lists/getByTitle('Monetary%20Policy%20Decisions')/items?$select=Date,Desc&$orderby=Date%20desc&$top=5000",
+      "status": "ok",
+      "latest_month": "2026-11-01",
+      "sha256": "b32a7582e2be7c54138ab7c168bc3a1cc34e05ecdae45a13fcec85e91ce6fe7d"
+    }
+  ],
+  "base_hash": "221ce046ab3d19b542fd17114ae1be82d9e54b30fe5c0612d81b4699a30b8dab",
+  "origin": "2026-11-01",
+  "changes": 15,
+  "message": "Validated data and new forecast published. Original evaluation results retained.",
+  "published_at": "2026-12-08T10:25:03.868407+00:00"
+}
